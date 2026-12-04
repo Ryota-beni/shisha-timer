@@ -332,6 +332,26 @@ button:active { transform: scale(0.98); }
   flex: 1;
   min-width: 0;
 }
+/* 並び替えのつまみ(タッチでスクロールさせないため touch-action: none) */
+.handle {
+  flex: none;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.row.dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  opacity: 0.95;
+}
+
 .row .unit {
   font-size: 14px;
   color: var(--muted);

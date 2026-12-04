@@ -88,9 +88,10 @@ function sortedTasks() {
   return state.tasks.slice().sort((a, b) => a.min - b.min);
 }
 
+// 溜まっているやることは「設定の一覧の並び順」で表示する(分数順ではない)
 function dueTasks(seat) {
   const sec = elapsedSec(seat);
-  return sortedTasks().filter((t) => sec >= t.min * 60 && !seat.dismissed.includes(t.id));
+  return state.tasks.filter((t) => sec >= t.min * 60 && !seat.dismissed.includes(t.id));
 }
 
 function nextTask(seat) {
@@ -202,6 +203,7 @@ function renderAll() {
 function renderSettings() {
   taskListEl.innerHTML = state.tasks.map((t) => `
     <div class="row" data-task-id="${t.id}">
+      <span class="handle" aria-label="ドラッグで並び替え" title="ドラッグで並び替え">⠿</span>
       <input class="min" type="number" inputmode="numeric" min="1" step="1" value="${t.min}" aria-label="経過分数">
       <span class="unit">分</span>
       <input class="text" type="text" value="${esc(t.text)}" placeholder="やること" aria-label="やること">
@@ -314,6 +316,56 @@ settingsView.addEventListener("click", (e) => {
     renderSettings();
   }
 });
+
+// やることの並び替え(ポインターイベントなのでマウスもタッチも同じ動き)
+let drag = null;
+
+taskListEl.addEventListener("pointerdown", (e) => {
+  const handle = e.target.closest(".handle");
+  if (!handle) return;
+  const row = handle.closest("[data-task-id]");
+  const rows = [...taskListEl.querySelectorAll("[data-task-id]")];
+  const index = rows.indexOf(row);
+  drag = { row, rows, index, toIndex: index, startY: e.clientY };
+  handle.setPointerCapture(e.pointerId);
+  row.classList.add("dragging");
+  e.preventDefault();
+});
+
+taskListEl.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dy = e.clientY - drag.startY;
+  drag.row.style.transform = `translateY(${dy}px)`;
+
+  // ドラッグ中の行の中心が、他の行の中心を超えた数で挿入位置を決める
+  const draggedRect = drag.row.getBoundingClientRect();
+  const centerY = draggedRect.top + draggedRect.height / 2;
+  let to = 0;
+  for (const r of drag.rows) {
+    if (r === drag.row) continue;
+    const rect = r.getBoundingClientRect();
+    if (rect.top + rect.height / 2 < centerY) to++;
+  }
+  drag.toIndex = to;
+});
+
+function endDrag() {
+  if (!drag) return;
+  const { row, index, toIndex } = drag;
+  drag = null;
+  row.style.transform = "";
+  row.classList.remove("dragging");
+  if (toIndex === index) return;
+
+  const tasks = state.tasks.slice();
+  const [moved] = tasks.splice(index, 1);
+  tasks.splice(toIndex, 0, moved);
+  state.tasks = tasks;
+  saveState();
+  renderSettings();
+}
+taskListEl.addEventListener("pointerup", endDrag);
+taskListEl.addEventListener("pointercancel", endDrag);
 
 // 入力の確定(blur / Enter)で保存する。入力中に再描画すると打ちづらいので change だけ使う
 settingsView.addEventListener("change", (e) => {
