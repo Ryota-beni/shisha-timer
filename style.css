@@ -142,6 +142,10 @@ button:active { transform: scale(0.98); }
   min-height: 104px;
 }
 
+/* やることが溜まっている席は、時計部分をタップできることが分かるように */
+.seat.alert .face { cursor: pointer; }
+.seat.alert .face:active .elapsed { opacity: 0.6; }
+
 .elapsed {
   font-family: var(--timer-font);
   font-size: 68px;

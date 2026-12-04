@@ -175,7 +175,7 @@ function renderPending() {
   }
 
   const listHTML = items.length
-    ? `<p class="hint">やり終わったらタップで消す</p>
+    ? `<p class="hint">やり終わったらタップで消す（席の時計部分をタップでも完了）</p>
        <div class="pending-list">${items.map(({ seat, task }) => `
          <button class="pending-item" data-action="done" data-seat="${seat.id}" data-task="${task.id}">
            <span class="p-seat">${esc(seat.name)}</span>
@@ -228,7 +228,19 @@ function showView(name) {
 // ===== タイマー画面の操作 =====
 timerView.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
-  if (!btn) return;
+  if (!btn) {
+    // 動作中の席の時計部分をタップ: その席で一番古く溜まっているやることを完了にする
+    const face = e.target.closest(".seat.active .face");
+    if (!face) return;
+    const seat = findSeat(Number(face.closest("[data-id]").dataset.id));
+    const due = seat ? dueTasks(seat) : [];
+    if (!due.length) return;
+    onUserGesture();
+    seat.dismissed.push(due[0].id);
+    saveState();
+    renderAll();
+    return;
+  }
   onUserGesture();
 
   // 溜まっているやること(下のリスト)をタップして消す
