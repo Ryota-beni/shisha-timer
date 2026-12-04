@@ -11,9 +11,30 @@
 <body>
   <header class="topbar">
     <h1>シーシャ席タイマー</h1>
-    <button id="add-seat" class="add">席を追加</button>
+    <nav class="tabs">
+      <button class="tab active" data-view="timer">タイマー</button>
+      <button class="tab" data-view="settings">設定</button>
+    </nav>
   </header>
-  <main id="seats" class="seats"></main>
+
+  <main id="timer-view" class="seats"></main>
+
+  <main id="settings-view" class="settings" hidden>
+    <section class="panel">
+      <h2>やること</h2>
+      <p class="hint">経過分数になると、その席に赤いカードで表示されます。</p>
+      <div id="task-list" class="rows"></div>
+      <button id="add-task" class="sub">やることを追加</button>
+    </section>
+
+    <section class="panel">
+      <h2>席</h2>
+      <p class="hint">席の名前を変えたり、席を増やしたり減らしたりできます。</p>
+      <div id="seat-list" class="rows"></div>
+      <button id="add-seat" class="sub">席を追加</button>
+    </section>
+  </main>
+
   <script src="app.js"></script>
 </body>
 </html>

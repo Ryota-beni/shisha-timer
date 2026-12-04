@@ -1,41 +1,66 @@
-// ===== 設定 =====
-// 経過時間(分)ごとにやることを書く。昇順で並べること。
-// ※ 中身は仮置き。店の運用に合わせて書き換えてね。
-const TASKS = [
+// ===== 初期値 =====
+// 初回起動時と「やること」を全部消した時の参考用。実際の設定は設定タブで変えられる。
+const DEFAULT_TASKS = [
   { min: 10, text: "炭の状態チェック（火力・灰）" },
   { min: 20, text: "炭の交換" },
   { min: 30, text: "ヘッドの交換・確認" },
   { min: 40, text: "お客様への声かけ" },
 ];
-
 const DEFAULT_SEAT_COUNT = 6;
-const STORAGE_KEY = "shisha-timer-v1";
+const STORAGE_KEY = "shisha-timer-v1"; // 旧バージョンのデータもこのキーのまま移行する
 
 // ===== 状態 =====
-const seatsEl = document.getElementById("seats");
-// 席ごとに「今表示中のやること(min)」を覚えておき、変化したときだけ再描画する
+const timerView = document.getElementById("timer-view");
+const settingsView = document.getElementById("settings-view");
+const taskListEl = document.getElementById("task-list");
+const seatListEl = document.getElementById("seat-list");
+
+// 席ごとに「今表示中のやること(ID列)」を覚えておき、変化したときだけ再描画する
 const dueSignature = new Map();
 let state = loadState();
 let audioCtx = null;
 let wakeLock = null;
 
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
 function newSeat(id) {
   // startedAt: シーシャを出した時刻(ms)。null は空席
-  // dismissed: タップで消した「やること」の min の一覧
-  return { id, startedAt: null, dismissed: [] };
+  // dismissed: タップで消した「やること」のIDの一覧
+  return { id, name: `席 ${id}`, startedAt: null, dismissed: [] };
+}
+
+function defaultState() {
+  return {
+    seats: Array.from({ length: DEFAULT_SEAT_COUNT }, (_, i) => newSeat(i + 1)),
+    nextId: DEFAULT_SEAT_COUNT + 1,
+    tasks: DEFAULT_TASKS.map((t) => ({ id: newId(), min: t.min, text: t.text })),
+  };
 }
 
 function loadState() {
+  let saved = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && Array.isArray(saved.seats) && typeof saved.nextId === "number") {
-      return saved;
-    }
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
   } catch (_) {
     // 壊れたデータは無視して初期化
   }
-  const seats = Array.from({ length: DEFAULT_SEAT_COUNT }, (_, i) => newSeat(i + 1));
-  return { seats, nextId: DEFAULT_SEAT_COUNT + 1 };
+  if (!saved || !Array.isArray(saved.seats) || typeof saved.nextId !== "number") {
+    return defaultState();
+  }
+
+  // 旧バージョン(やること未保存)の移行: 既存の「消した記録」は分数で持っていたのでIDに変換する
+  if (!Array.isArray(saved.tasks)) {
+    saved.tasks = DEFAULT_TASKS.map((t) => ({ id: newId(), min: t.min, text: t.text }));
+  }
+  for (const seat of saved.seats) {
+    seat.name = seat.name || `席 ${seat.id}`;
+    seat.dismissed = (seat.dismissed || [])
+      .map((d) => (typeof d === "number" ? saved.tasks.find((t) => t.min === d)?.id : d))
+      .filter(Boolean);
+  }
+  return saved;
 }
 
 function saveState() {
@@ -46,6 +71,10 @@ function findSeat(id) {
   return state.seats.find((s) => s.id === id);
 }
 
+function findTask(id) {
+  return state.tasks.find((t) => t.id === id);
+}
+
 // ===== 計算 =====
 // 経過時間は「開始時刻との差」で毎回計算するので、
 // タブが裏に回っても・リロードしても・スリープしても時間はずれない
@@ -53,14 +82,18 @@ function elapsedSec(seat) {
   return seat.startedAt === null ? 0 : Math.floor((Date.now() - seat.startedAt) / 1000);
 }
 
+function sortedTasks() {
+  return state.tasks.slice().sort((a, b) => a.min - b.min);
+}
+
 function dueTasks(seat) {
   const sec = elapsedSec(seat);
-  return TASKS.filter((t) => sec >= t.min * 60 && !seat.dismissed.includes(t.min));
+  return sortedTasks().filter((t) => sec >= t.min * 60 && !seat.dismissed.includes(t.id));
 }
 
 function nextTask(seat) {
   const sec = elapsedSec(seat);
-  return TASKS.find((t) => sec < t.min * 60);
+  return sortedTasks().find((t) => sec < t.min * 60);
 }
 
 function formatTime(sec) {
@@ -78,13 +111,9 @@ function esc(s) {
   ));
 }
 
-// ===== 描画 =====
+// ===== タイマー画面の描画 =====
 function seatHTML(seat) {
-  const header = `
-    <div class="seat-head">
-      <h2>席 ${seat.id}</h2>
-      <button class="ghost" data-action="remove" aria-label="席を削除">削除</button>
-    </div>`;
+  const header = `<div class="seat-head"><h2>${esc(seat.name)}</h2></div>`;
 
   if (seat.startedAt === null) {
     return `${header}<button class="start" data-action="start">シーシャ提供（開始）</button>`;
@@ -92,7 +121,7 @@ function seatHTML(seat) {
 
   const sec = elapsedSec(seat);
   const dueHTML = dueTasks(seat).map((t) => `
-    <button class="task-due" data-action="done" data-min="${t.min}">
+    <button class="task-due" data-action="done" data-task="${t.id}">
       <span class="task-min">${t.min}分経過</span>
       <span class="task-text">${esc(t.text)}</span>
       <span class="task-hint">やったらタップで消す</span>
@@ -119,22 +148,49 @@ function makeSeatEl(seat) {
     + (due.length ? " alert" : "");
   el.dataset.id = seat.id;
   el.innerHTML = seatHTML(seat);
-  dueSignature.set(seat.id, due.map((t) => t.min).join(","));
+  dueSignature.set(seat.id, due.map((t) => t.id).join(","));
   return el;
 }
 
 function renderAll() {
-  seatsEl.replaceChildren(...state.seats.map(makeSeatEl));
+  timerView.replaceChildren(...state.seats.map(makeSeatEl));
 }
 
 function renderSeat(seat) {
-  const old = seatsEl.querySelector(`[data-id="${seat.id}"]`);
+  const old = timerView.querySelector(`[data-id="${seat.id}"]`);
   const el = makeSeatEl(seat);
   if (old) old.replaceWith(el);
 }
 
-// ===== 操作 =====
-seatsEl.addEventListener("click", (e) => {
+// ===== 設定画面の描画 =====
+function renderSettings() {
+  taskListEl.innerHTML = state.tasks.map((t) => `
+    <div class="row" data-task-id="${t.id}">
+      <input class="min" type="number" inputmode="numeric" min="1" step="1" value="${t.min}" aria-label="経過分数">
+      <span class="unit">分</span>
+      <input class="text" type="text" value="${esc(t.text)}" placeholder="やること" aria-label="やること">
+      <button class="del" data-action="del-task">削除</button>
+    </div>`).join("") || `<p class="hint">やることはまだありません</p>`;
+
+  seatListEl.innerHTML = state.seats.map((s) => `
+    <div class="row" data-seat-id="${s.id}">
+      <input class="text" type="text" value="${esc(s.name)}" placeholder="席の名前" aria-label="席の名前">
+      <button class="del" data-action="del-seat">削除</button>
+    </div>`).join("") || `<p class="hint">席はまだありません</p>`;
+}
+
+function showView(name) {
+  timerView.hidden = name !== "timer";
+  settingsView.hidden = name !== "settings";
+  document.querySelectorAll(".tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === name);
+  });
+  if (name === "timer") renderAll();
+  else renderSettings();
+}
+
+// ===== タイマー画面の操作 =====
+timerView.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   onUserGesture();
@@ -151,51 +207,114 @@ seatsEl.addEventListener("click", (e) => {
       break;
 
     case "done":
-      seat.dismissed.push(Number(btn.dataset.min));
+      seat.dismissed.push(btn.dataset.task);
       saveState();
       renderSeat(seat);
       break;
 
     case "reset":
-      if (!confirm(`席 ${seat.id} をリセットします。よろしいですか？`)) break;
+      if (!confirm(`${seat.name} をリセットします。よろしいですか？`)) break;
       seat.startedAt = null;
       seat.dismissed = [];
       saveState();
       renderSeat(seat);
       break;
-
-    case "remove":
-      if (seat.startedAt !== null && !confirm(`席 ${seat.id} はタイマー動作中です。削除しますか？`)) break;
-      state.seats = state.seats.filter((s) => s.id !== seat.id);
-      saveState();
-      renderAll();
-      break;
   }
+});
+
+// ===== 設定画面の操作 =====
+document.getElementById("add-task").addEventListener("click", () => {
+  onUserGesture();
+  const maxMin = state.tasks.reduce((m, t) => Math.max(m, t.min), 0);
+  state.tasks.push({ id: newId(), min: maxMin + 10, text: "" });
+  saveState();
+  renderSettings();
+  taskListEl.querySelector(".row:last-child .text").focus();
 });
 
 document.getElementById("add-seat").addEventListener("click", () => {
   onUserGesture();
   state.seats.push(newSeat(state.nextId++));
   saveState();
-  renderAll();
+  renderSettings();
+});
+
+settingsView.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  onUserGesture();
+
+  if (btn.dataset.action === "del-task") {
+    const id = btn.closest("[data-task-id]").dataset.taskId;
+    const task = findTask(id);
+    if (!task || !confirm(`「${task.text || "（無題）"}」を削除しますか？`)) return;
+    state.tasks = state.tasks.filter((t) => t.id !== id);
+    saveState();
+    renderSettings();
+  }
+
+  if (btn.dataset.action === "del-seat") {
+    const seat = findSeat(Number(btn.closest("[data-seat-id]").dataset.seatId));
+    if (!seat) return;
+    if (seat.startedAt !== null && !confirm(`${seat.name} はタイマー動作中です。削除しますか？`)) return;
+    state.seats = state.seats.filter((s) => s.id !== seat.id);
+    saveState();
+    renderSettings();
+  }
+});
+
+// 入力の確定(blur / Enter)で保存する。入力中に再描画すると打ちづらいので change だけ使う
+settingsView.addEventListener("change", (e) => {
+  const input = e.target;
+
+  const taskRow = input.closest("[data-task-id]");
+  if (taskRow) {
+    const task = findTask(taskRow.dataset.taskId);
+    if (!task) return;
+    if (input.classList.contains("min")) {
+      const v = Math.round(Number(input.value));
+      if (v >= 1) task.min = v;
+      input.value = task.min; // 不正な値は元に戻す
+    } else if (input.classList.contains("text")) {
+      task.text = input.value.trim() || "（無題）";
+      input.value = task.text;
+    }
+    saveState();
+    return;
+  }
+
+  const seatRow = input.closest("[data-seat-id]");
+  if (seatRow) {
+    const seat = findSeat(Number(seatRow.dataset.seatId));
+    if (!seat) return;
+    seat.name = input.value.trim() || `席 ${seat.id}`;
+    input.value = seat.name;
+    saveState();
+  }
+});
+
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab");
+  if (btn) showView(btn.dataset.view);
 });
 
 // ===== 定期更新 =====
 // 0.5秒ごとに経過時間を書き換え、やることが増えたら該当の席だけ再描画する
 function tick() {
+  if (timerView.hidden) return;
   for (const seat of state.seats) {
     if (seat.startedAt === null) continue;
-    const el = seatsEl.querySelector(`[data-id="${seat.id}"]`);
+    const el = timerView.querySelector(`[data-id="${seat.id}"]`);
     if (!el) continue;
 
     const sec = elapsedSec(seat);
     const due = dueTasks(seat);
-    const sig = due.map((t) => t.min).join(",");
+    const sig = due.map((t) => t.id).join(",");
     const prev = dueSignature.get(seat.id) ?? "";
 
     if (sig !== prev) {
-      const prevMins = prev ? prev.split(",").map(Number) : [];
-      if (due.some((t) => !prevMins.includes(t.min))) alertUser();
+      const prevIds = prev ? prev.split(",") : [];
+      if (due.some((t) => !prevIds.includes(t.id))) alertUser();
       renderSeat(seat);
       continue;
     }
