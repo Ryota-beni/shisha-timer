@@ -7,6 +7,8 @@
   --accent: #f0a04b;
   --due: #e5483d;
   --ok: #5fbf8a;
+  /* Anton は Impact 系の細身の太ゴシック。Android/iPhone にも Impact は無いので Anton を使う */
+  --timer-font: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -67,6 +69,210 @@ button:active { transform: scale(0.98); }
   color: #1b1410;
   font-weight: 700;
 }
+
+/* ===== タイマー画面 ===== */
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+
+.seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 200px;          /* 開始前後で高さが変わらないように固定 */
+  padding: 14px 14px 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #2a211c, #1f1915);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  transition: border-color 0.3s;
+}
+.seat.active {
+  border-color: #5a4a3f;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(240, 160, 75, 0.16), transparent 60%),
+    linear-gradient(180deg, #2a211c, #1f1915);
+}
+.seat.alert {
+  border-color: var(--due);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% { box-shadow: 0 0 0 6px rgba(229, 72, 61, 0.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.alert { animation: none; }
+}
+
+.seat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 28px;
+}
+.seat-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.ghost {
+  min-height: 28px;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 時計 or スタートボタンが入る領域(両方とも同じ高さ) */
+.face {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 104px;
+}
+
+.elapsed {
+  font-family: var(--timer-font);
+  font-size: 68px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--text);
+  text-shadow: 0 0 28px rgba(240, 160, 75, 0.28);
+}
+
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 88px;
+  gap: 2px;
+  background: linear-gradient(135deg, #f7b660, #e98a32);
+  color: #1b1410;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.start small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+
+/* 次のタスク(薄字) */
+.next-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--muted);
+}
+.next-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  opacity: 0.85;
+}
+.next-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.next-text.done,
+.next-text.idle { color: var(--muted); opacity: 0.7; }
+.next-time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* 次のやることまでの進捗バー(カードの下端に細く) */
+.next-bar {
+  height: 3px;
+  margin: 0 -14px;
+  background: var(--line);
+}
+.next-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e98a32, #f7b660);
+  transition: width 0.5s linear;
+}
+
+/* 溜まっているやること(席グリッドの下) */
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 12px 24px;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.pending-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pending-head h2 { font-size: 16px; }
+.count {
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--due);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pending-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 12px;
+  background: rgba(229, 72, 61, 0.14);
+  border: 1px solid rgba(229, 72, 61, 0.5);
+  color: var(--text);
+  text-align: left;
+}
+.p-seat {
+  font-size: 12px;
+  color: var(--muted);
+}
+.p-text { font-weight: 700; }
+.p-min {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ===== 設定画面 ===== */
 
 .settings {
   display: flex;
@@ -141,106 +347,4 @@ button:active { transform: scale(0.98); }
   background: transparent;
   border: 1px dashed var(--accent);
   color: var(--accent);
-}
-
-.seats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-  padding: 12px;
-}
-
-.seat {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.seat.active { border-color: #5a4a3f; }
-.seat.alert {
-  border-color: var(--due);
-  box-shadow: 0 0 0 2px rgba(229, 72, 61, 0.35);
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% { box-shadow: 0 0 0 6px rgba(229, 72, 61, 0.12); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .seat.alert { animation: none; }
-}
-
-.seat-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.ghost {
-  min-height: 36px;
-  padding: 6px 10px;
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.start {
-  min-height: 88px;
-  background: var(--accent);
-  color: #1b1410;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-.elapsed {
-  margin-top: 4px;
-  font-size: 48px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 1px;
-  font-variant-numeric: tabular-nums;
-}
-
-.minutes {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.due-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.task-due {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-height: 64px;
-  padding: 12px;
-  background: var(--due);
-  color: #fff;
-  text-align: left;
-}
-.task-min { font-size: 12px; opacity: 0.85; }
-.task-text { font-size: 17px; font-weight: 700; }
-.task-hint { font-size: 12px; opacity: 0.85; }
-
-.next {
-  font-size: 14px;
-  color: var(--muted);
-}
-.next.done { color: var(--ok); }
-
-.reset {
-  min-height: 44px;
-  margin-top: auto;
-  background: transparent;
-  border: 1px dashed var(--line);
-  color: var(--muted);
 }

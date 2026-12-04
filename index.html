@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#15110f" />
   <title>シーシャ席タイマー</title>
   <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -17,12 +20,15 @@
     </nav>
   </header>
 
-  <main id="timer-view" class="seats"></main>
+  <main id="timer-view">
+    <div id="seat-grid" class="seats"></div>
+    <section id="pending" class="pending"></section>
+  </main>
 
   <main id="settings-view" class="settings" hidden>
     <section class="panel">
       <h2>やること</h2>
-      <p class="hint">経過分数になると、その席に赤いカードで表示されます。</p>
+      <p class="hint">経過分数になると、溜まっているやることに表示されます。</p>
       <div id="task-list" class="rows"></div>
       <button id="add-task" class="sub">やることを追加</button>
     </section>
